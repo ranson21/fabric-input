@@ -1,6 +1,7 @@
 //! Where events come from, and the boundary that keeps a backend replaceable.
 
 use crate::device::{DeviceId, DeviceInfo};
+use crate::identity::Identity;
 use crate::pad::{Axis, Button};
 
 /// One change, already expressed in this crate's vocabulary.
@@ -42,6 +43,18 @@ pub trait EventSource {
     /// Must not block. A caller is expected to drain in a loop and then get
     /// on with its frame.
     fn poll(&mut self) -> Option<Event>;
+
+    /// Which physical pad a connected device is: see [`Identity`].
+    ///
+    /// Asked of the source rather than carried on [`DeviceInfo`] because the
+    /// two answer different questions, and because adding a field to a
+    /// struct every consumer builds in its tests would break them all for a
+    /// fact most of them never read. A source that cannot tell answers
+    /// [`Identity::Unknown`], which is the default; so does any source for a
+    /// device that is not connected.
+    fn identity(&self, _id: DeviceId) -> Identity {
+        Identity::Unknown
+    }
 
     /// Drain everything pending into `devices`.
     ///

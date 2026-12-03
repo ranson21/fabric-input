@@ -33,6 +33,7 @@ settle it.
 | Module | Role |
 |---|---|
 | `device.rs` | Discovery, connect and disconnect |
+| `identity.rs` | Which physical pad a device is: Bluetooth address, USB serial, or (weak) USB socket |
 | `pad.rs` | The abstract pad: buttons and axes, per device, neutral on reconnect |
 | `intent.rs` | Projection from pad state onto navigation intents |
 | `source.rs` | The `EventSource` boundary — the crate does not own a thread |

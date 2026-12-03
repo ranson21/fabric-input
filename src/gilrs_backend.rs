@@ -10,6 +10,7 @@ use std::collections::{HashMap, VecDeque};
 
 use crate::device::{DeviceId, DeviceInfo, MappingSource, ModelId};
 use crate::error::Error;
+use crate::identity::Identity;
 use crate::pad::{Axis, Button};
 use crate::source::{Event, EventSource};
 
@@ -156,6 +157,8 @@ pub struct GilrsSource {
     hats: HashMap<(DeviceId, bool), i8>,
     /// Whether each synthesized trigger button is down — see [`EV_ABS_GAS`].
     triggers: HashMap<(DeviceId, Axis), bool>,
+    /// Which physical pad each connected device is, read once at connect.
+    identities: HashMap<DeviceId, Identity>,
 }
 
 impl GilrsSource {
@@ -169,16 +172,18 @@ impl GilrsSource {
             pending: VecDeque::new(),
             hats: HashMap::new(),
             triggers: HashMap::new(),
+            identities: HashMap::new(),
         };
         // Devices already attached at start-up never produce a Connected
         // event, so without this they would be invisible until unplugged.
         let existing: Vec<_> = source
             .inner
             .gamepads()
-            .map(|(id, pad)| (id, describe(&pad)))
+            .map(|(id, pad)| (id, describe(&pad), identify(&pad)))
             .collect();
-        for (gid, info) in existing {
+        for (gid, info, identity) in existing {
             let id = source.assign(gid);
+            source.identities.insert(id, identity);
             source.pending.push_back(Event::Connected { id, info });
         }
         Ok(source)
@@ -274,7 +279,10 @@ impl EventSource for GilrsSource {
             let id = self.assign(raw.id);
             match raw.event {
                 gilrs::EventType::Connected => {
-                    let info = describe(&self.inner.gamepad(raw.id));
+                    let pad = self.inner.gamepad(raw.id);
+                    let (info, identity) = (describe(&pad), identify(&pad));
+                    tracing::debug!(%id, %identity, "device identified");
+                    self.identities.insert(id, identity);
                     self.pending.push_back(Event::Connected { id, info });
                 }
                 gilrs::EventType::Disconnected => {
@@ -282,6 +290,7 @@ impl EventSource for GilrsSource {
                     // direction it is no longer holding.
                     self.hats.remove(&(id, true));
                     self.hats.remove(&(id, false));
+                    self.identities.remove(&id);
                     self.pending.push_back(Event::Disconnected { id });
                 }
                 gilrs::EventType::ButtonPressed(b, code) => {
@@ -330,6 +339,26 @@ impl EventSource for GilrsSource {
             }
         }
     }
+
+    fn identity(&self, id: DeviceId) -> Identity {
+        self.identities
+            .get(&id)
+            .cloned()
+            .unwrap_or(Identity::Unknown)
+    }
+}
+
+/// Which physical pad this is, from the sysfs entry behind its evdev node.
+/// Read once, at connect: it cannot change while the pad stays connected.
+#[cfg(target_os = "linux")]
+fn identify(pad: &gilrs::Gamepad<'_>) -> Identity {
+    use gilrs::LinuxGamepadExt;
+    Identity::of_devnode(pad.devpath())
+}
+
+#[cfg(not(target_os = "linux"))]
+fn identify(_pad: &gilrs::Gamepad<'_>) -> Identity {
+    Identity::Unknown
 }
 
 fn describe(pad: &gilrs::Gamepad<'_>) -> DeviceInfo {
