@@ -2,6 +2,7 @@
 
 use crate::device::{DeviceId, DeviceInfo};
 use crate::identity::Identity;
+use crate::lightbar::LightbarError;
 use crate::pad::{Axis, Button};
 
 /// One change, already expressed in this crate's vocabulary.
@@ -54,6 +55,15 @@ pub trait EventSource {
     /// device that is not connected.
     fn identity(&self, _id: DeviceId) -> Identity {
         Identity::Unknown
+    }
+
+    /// Set a connected pad's light bar to `rgb`: see [`crate::set_lightbar`].
+    ///
+    /// The default, and any device that is not connected, answers
+    /// [`LightbarError::NoLightbar`], so a caller can ask every pad and
+    /// ignore the refusals.
+    fn set_lightbar(&mut self, _id: DeviceId, _rgb: [u8; 3]) -> Result<(), LightbarError> {
+        Err(LightbarError::NoLightbar)
     }
 
     /// Drain everything pending into `devices`.
