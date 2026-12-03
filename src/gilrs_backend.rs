@@ -11,6 +11,7 @@ use std::collections::{HashMap, VecDeque};
 use crate::device::{DeviceId, DeviceInfo, MappingSource, ModelId};
 use crate::error::Error;
 use crate::identity::Identity;
+use crate::lightbar::LightbarError;
 use crate::pad::{Axis, Button};
 use crate::source::{Event, EventSource};
 
@@ -159,6 +160,8 @@ pub struct GilrsSource {
     triggers: HashMap<(DeviceId, Axis), bool>,
     /// Which physical pad each connected device is, read once at connect.
     identities: HashMap<DeviceId, Identity>,
+    /// The evdev node of each connected device, for its light bar.
+    devnodes: HashMap<DeviceId, std::path::PathBuf>,
 }
 
 impl GilrsSource {
@@ -173,16 +176,18 @@ impl GilrsSource {
             hats: HashMap::new(),
             triggers: HashMap::new(),
             identities: HashMap::new(),
+            devnodes: HashMap::new(),
         };
         // Devices already attached at start-up never produce a Connected
         // event, so without this they would be invisible until unplugged.
         let existing: Vec<_> = source
             .inner
             .gamepads()
-            .map(|(id, pad)| (id, describe(&pad), identify(&pad)))
+            .map(|(id, pad)| (id, describe(&pad), identify(&pad), devnode(&pad)))
             .collect();
-        for (gid, info, identity) in existing {
+        for (gid, info, identity, node) in existing {
             let id = source.assign(gid);
+            source.devnodes.extend(node.map(|n| (id, n)));
             source.identities.insert(id, identity);
             source.pending.push_back(Event::Connected { id, info });
         }
@@ -283,6 +288,7 @@ impl EventSource for GilrsSource {
                     let (info, identity) = (describe(&pad), identify(&pad));
                     tracing::debug!(%id, %identity, "device identified");
                     self.identities.insert(id, identity);
+                    self.devnodes.extend(devnode(&pad).map(|n| (id, n)));
                     self.pending.push_back(Event::Connected { id, info });
                 }
                 gilrs::EventType::Disconnected => {
@@ -291,6 +297,7 @@ impl EventSource for GilrsSource {
                     self.hats.remove(&(id, true));
                     self.hats.remove(&(id, false));
                     self.identities.remove(&id);
+                    self.devnodes.remove(&id);
                     self.pending.push_back(Event::Disconnected { id });
                 }
                 gilrs::EventType::ButtonPressed(b, code) => {
@@ -340,6 +347,13 @@ impl EventSource for GilrsSource {
         }
     }
 
+    fn set_lightbar(&mut self, id: DeviceId, rgb: [u8; 3]) -> Result<(), LightbarError> {
+        match self.devnodes.get(&id) {
+            Some(node) => crate::lightbar::set_lightbar(node, rgb),
+            None => Err(LightbarError::NoLightbar),
+        }
+    }
+
     fn identity(&self, id: DeviceId) -> Identity {
         self.identities
             .get(&id)
@@ -354,6 +368,17 @@ impl EventSource for GilrsSource {
 fn identify(pad: &gilrs::Gamepad<'_>) -> Identity {
     use gilrs::LinuxGamepadExt;
     Identity::of_devnode(pad.devpath())
+}
+
+#[cfg(target_os = "linux")]
+fn devnode(pad: &gilrs::Gamepad<'_>) -> Option<std::path::PathBuf> {
+    use gilrs::LinuxGamepadExt;
+    Some(pad.devpath().to_path_buf())
+}
+
+#[cfg(not(target_os = "linux"))]
+fn devnode(_pad: &gilrs::Gamepad<'_>) -> Option<std::path::PathBuf> {
+    None
 }
 
 #[cfg(not(target_os = "linux"))]
