@@ -498,17 +498,31 @@ mod mapping_overrides {
 
     /// All four directions, or it does not fix what it was written for.
     ///
-    /// The bundled entry binds the d-pad as half-axis pairs and gilrs loses
-    /// one half of each, so this maps the same axes as a stick.
+    /// The bundled Saturn entry binds the d-pad as half-axis pairs
+    /// (`dpup:-a1` and so on) and gilrs loses one half of each, so the
+    /// override maps the same axes as a stick. A hat binding (`dpup:h0.1`,
+    /// as the N64 entry uses) is a different thing and gilrs reads it whole,
+    /// so only half-axis d-pad bindings are refused, in every entry.
     #[test]
     fn the_override_gives_the_dpad_both_halves_of_both_axes() {
-        assert!(MAPPING_OVERRIDES.contains("leftx:a0"));
-        assert!(MAPPING_OVERRIDES.contains("lefty:a1"));
-        for half in ["dpup:", "dpdown:", "dpleft:", "dpright:"] {
-            assert!(
-                !MAPPING_OVERRIDES.contains(half),
-                "{half} is the binding gilrs mishandles; the point is to avoid it"
-            );
+        let saturn = MAPPING_OVERRIDES
+            .lines()
+            .find(|l| l.contains(",Sega Saturn,"))
+            .expect("the Saturn entry");
+        assert!(saturn.contains("leftx:a0"));
+        assert!(saturn.contains("lefty:a1"));
+        for line in MAPPING_OVERRIDES.lines() {
+            for field in line.split(',') {
+                let Some((name, bind)) = field.split_once(':') else {
+                    continue;
+                };
+                if name.starts_with("dp") {
+                    assert!(
+                        !(bind.starts_with("-a") || bind.starts_with("+a")),
+                        "{field} is a half-axis d-pad binding, which gilrs mishandles"
+                    );
+                }
+            }
         }
     }
 

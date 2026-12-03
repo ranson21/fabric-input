@@ -63,9 +63,7 @@ pub fn lightbar(devnode: &Path) -> Option<[u8; 3]> {
 /// As [`lightbar`], with sysfs mounted at `sys`.
 pub fn lightbar_in(sys: &Path, devnode: &Path) -> Option<[u8; 3]> {
     match find(sys, devnode)? {
-        Leds::Separate { red, green, blue } => {
-            Some([level(&red)?, level(&green)?, level(&blue)?])
-        }
+        Leds::Separate { red, green, blue } => Some([level(&red)?, level(&green)?, level(&blue)?]),
         Leds::Multi(dir) => {
             let max = number(&dir.join("max_brightness"))?.max(1);
             let bright = number(&dir.join("brightness"))?;
@@ -183,7 +181,10 @@ mod tests {
         }
 
         fn read(&self, rel: &str) -> String {
-            fs::read_to_string(self.0.join(rel)).unwrap().trim().to_string()
+            fs::read_to_string(self.0.join(rel))
+                .unwrap()
+                .trim()
+                .to_string()
         }
 
         /// A HID device `hid` holding an input `inputN`, linked from
@@ -245,7 +246,10 @@ mod tests {
         sys.separate("hid1", 1);
         sys.set("event9", [255, 0, 255]).unwrap();
         assert_eq!(sys.read("devices/usb1/hid1/leds/hid1:red/brightness"), "1");
-        assert_eq!(sys.read("devices/usb1/hid1/leds/hid1:green/brightness"), "0");
+        assert_eq!(
+            sys.read("devices/usb1/hid1/leds/hid1:green/brightness"),
+            "0"
+        );
     }
 
     #[test]
@@ -290,7 +294,10 @@ mod tests {
     fn a_player_indicator_led_is_not_a_light_bar() {
         let sys = Sys::new();
         sys.pad("hid1", "input9", "event9");
-        sys.file("devices/usb1/hid1/leds/input9:white:player-1/brightness", "0");
+        sys.file(
+            "devices/usb1/hid1/leds/input9:white:player-1/brightness",
+            "0",
+        );
         assert!(matches!(
             sys.set("event9", [1, 2, 3]),
             Err(LightbarError::NoLightbar)
