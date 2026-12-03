@@ -10,19 +10,31 @@
 //! Spike I1 captured those streams from real controllers, so the fixtures a
 //! later stage replays here are recordings rather than guesses.
 
+use std::collections::HashMap;
+
+use crate::device::DeviceId;
+use crate::identity::Identity;
 use crate::source::{Event, EventSource};
 
 /// Replays a fixed list of events, once, in order.
 #[derive(Debug, Default)]
 pub struct Synthetic {
     queue: std::collections::VecDeque<Event>,
+    identities: HashMap<DeviceId, Identity>,
 }
 
 impl Synthetic {
     pub fn new(events: impl IntoIterator<Item = Event>) -> Self {
         Self {
             queue: events.into_iter().collect(),
+            identities: HashMap::new(),
         }
+    }
+
+    /// Say which physical pad `id` is, as a real source would read it at
+    /// connect. Unset devices are [`Identity::Unknown`].
+    pub fn identify(&mut self, id: DeviceId, identity: Identity) {
+        self.identities.insert(id, identity);
     }
 
     /// Queue more events, so a test can interleave input with assertions
@@ -39,6 +51,13 @@ impl Synthetic {
 impl EventSource for Synthetic {
     fn poll(&mut self) -> Option<Event> {
         self.queue.pop_front()
+    }
+
+    fn identity(&self, id: DeviceId) -> Identity {
+        self.identities
+            .get(&id)
+            .cloned()
+            .unwrap_or(Identity::Unknown)
     }
 }
 
@@ -112,5 +131,17 @@ mod tests {
         s.push(Event::Disconnected { id: DeviceId(1) });
         s.drain_into(&mut devices);
         assert!(devices.is_empty());
+    }
+
+    #[test]
+    fn a_device_is_unknown_until_it_is_identified() {
+        let mut s = Synthetic::new([connected(1), connected(2)]);
+        let address = Identity::Bluetooth {
+            address: "A4:53:85:0F:2A:4F".into(),
+        };
+        s.identify(DeviceId(1), address.clone());
+
+        assert_eq!(s.identity(DeviceId(1)), address);
+        assert_eq!(s.identity(DeviceId(2)), Identity::Unknown);
     }
 }

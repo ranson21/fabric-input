@@ -35,6 +35,7 @@
 
 mod device;
 mod error;
+mod identity;
 mod intent;
 mod pad;
 mod source;
@@ -45,6 +46,7 @@ mod gilrs_backend;
 
 pub use device::{DeviceId, DeviceInfo, MappingSource, ModelId};
 pub use error::Error;
+pub use identity::Identity;
 pub use intent::{Intent, Intents};
 pub use pad::{Axis, Button, Devices, Pad};
 pub use source::{Event, EventSource};
