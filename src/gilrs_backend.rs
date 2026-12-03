@@ -513,7 +513,9 @@ mod mapping_overrides {
         assert!(saturn.contains("lefty:a1"));
         for line in MAPPING_OVERRIDES.lines() {
             for field in line.split(',') {
-                let Some((name, bind)) = field.split_once(':') else { continue };
+                let Some((name, bind)) = field.split_once(':') else {
+                    continue;
+                };
                 if name.starts_with("dp") {
                     assert!(
                         !(bind.starts_with("-a") || bind.starts_with("+a")),
